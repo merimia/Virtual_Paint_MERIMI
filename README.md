@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.svg" alt="Virtual Paint : dessiner dans l'air avec Python et OpenCV" width="100%"></p>
+
 # Virtual Paint
 
 Dessiner dans l'air devant sa webcam avec un objet de couleur (un stylo, un bouchon, un post-it…).
@@ -5,6 +7,12 @@ L'application repère l'objet dans chaque image du flux vidéo et trace sa traje
 
 Mini-projet du module **R5.16 Applications graphiques**, BUT Informatique, Université de Lorraine.
 Réalisé par **Ayat Merimi** et **Lana Schmitt**.
+
+<p>
+<img src="https://img.shields.io/badge/Python-3-1B1722?style=flat&logo=python&logoColor=white">
+<img src="https://img.shields.io/badge/OpenCV-5C3EE8?style=flat&logo=opencv&logoColor=white">
+<img src="https://img.shields.io/badge/NumPy-013243?style=flat&logo=numpy&logoColor=white">
+</p>
 
 ## Fonctionnalités
 
