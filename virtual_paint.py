@@ -236,3 +236,143 @@ def afficher_infos(image, r, gomme, crayon_leve, direction, choisie, fps):
            image.shape[0] - 10, 0.45)
 
 
+# ---------------------------------------------------------------------------
+# Programme principal
+# ---------------------------------------------------------------------------
+def main():
+    # Source : caméra (nombre) ou fichier vidéo (chemin)
+    source = 0
+    if len(sys.argv) > 1:
+        source = int(sys.argv[1]) if sys.argv[1].isdigit() else sys.argv[1]
+
+    cap = cv.VideoCapture(source)
+    if not cap.isOpened():
+        print("Impossible d'ouvrir la source vidéo :", source)
+        sys.exit(1)
+
+    ret, frame = cap.read()
+    if not ret:
+        print("Impossible de lire une image.")
+        sys.exit(1)
+
+    calque = np.zeros_like(frame)          # calque de dessin noir
+
+    etat = {"frame": None, "choisie": 0}
+    creer_reglages()
+    afficher_couleur_dans_reglages(COULEURS[0])
+    cv.namedWindow(FENETRE_MASQUE)
+    cv.namedWindow(FENETRE_DETECTION)
+    cv.namedWindow(FENETRE_DESSIN)
+    cv.setMouseCallback(FENETRE_DETECTION, clic_reglage, etat)
+    cv.setMouseCallback(FENETRE_DESSIN, clic_reglage, etat)
+
+    # Pour chaque couleur : dernière position tracée et historique (lissage).
+    # Plusieurs marqueurs de couleurs différentes peuvent dessiner en même temps.
+    point_prec = [None] * len(COULEURS)
+    historique = [[] for _ in COULEURS]
+    gomme = False
+    crayon_leve = False
+    direction = "haut"
+    t_prec = time.time()
+    fps = 0.0
+
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            print("Fin du flux vidéo.")
+            break
+
+        frame = cv.flip(frame, 1)                 # 1. effet miroir
+        etat["frame"] = frame
+        r = lire_reglages(COULEURS[etat["choisie"]])
+        touche = cv.waitKey(1) & 0xFF
+
+        hsv = convertir_hsv(frame)                                   # 2 et 3
+        detection = frame.copy()
+        masque_total = np.zeros(frame.shape[:2], np.uint8)
+        points = []                                                  # curseurs à afficher
+
+        for k, c in enumerate(COULEURS):
+            masque = calculer_masque(hsv, c)                         # 4 et 5
+            masque_total = cv.bitwise_or(masque_total, masque)
+            bout, contour = detecter_bout(masque, r["aire_min"], direction)   # 6 et 7
+
+            if bout is None:
+                # Marqueur absent : on ne relie pas au prochain point détecté
+                point_prec[k] = None
+                historique[k] = []
+                continue
+
+            # Lissage : moyenne des dernières positions
+            historique[k].append(bout)
+            historique[k] = historique[k][-NB_POINTS_LISSAGE:]
+            point = (int(np.mean([p[0] for p in historique[k]])),
+                     int(np.mean([p[1] for p in historique[k]])))
+            points.append(point)
+
+            # Affichage de la détection (comme la figure 8 du sujet)
+            x, y, w, h = cv.boundingRect(contour)
+            cv.rectangle(detection, (x, y), (x + w, y + h), (0, 255, 0), 2)
+            cv.drawContours(detection, [contour], -1, c["trait"], 1)
+            cv.circle(detection, point, 6, (0, 0, 255), -1)
+            cv.putText(detection, c["nom"], (x, max(15, y - 6)),
+                       cv.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+
+            # 8. Tracé sur le calque, avec la couleur du marqueur
+            if r["actif"] and not crayon_leve:
+                if gomme:
+                    trait_couleur, epaisseur = (0, 0, 0), r["rayon"] * 4
+                else:
+                    trait_couleur, epaisseur = c["trait"], r["rayon"] * 2
+                pp = point_prec[k]
+                if pp is not None and np.hypot(point[0] - pp[0], point[1] - pp[1]) < SAUT_MAX:
+                    cv.line(calque, pp, point, trait_couleur, epaisseur)
+                else:
+                    cv.circle(calque, point, epaisseur // 2, trait_couleur, -1)
+                point_prec[k] = point
+            else:
+                point_prec[k] = None
+
+        dessin = fusionner(frame, calque)
+        for point in points:
+            cv.circle(dessin, point, r["rayon"] * (2 if gomme else 1) + 3, (255, 255, 255), 1)
+
+        t = time.time()
+        fps = 0.9 * fps + 0.1 * (1.0 / max(t - t_prec, 1e-6))
+        t_prec = t
+        afficher_infos(dessin, r, gomme, crayon_leve, direction, etat["choisie"], fps)
+
+        cv.imshow(FENETRE_MASQUE, masque_total)
+        cv.imshow(FENETRE_DETECTION, detection)
+        cv.imshow(FENETRE_DESSIN, dessin)
+
+        if touche == ord("q"):
+            break
+        elif touche == ord("c"):
+            calque[:] = 0
+            point_prec = [None] * len(COULEURS)
+        elif touche == ord(" "):
+            crayon_leve = not crayon_leve
+            point_prec = [None] * len(COULEURS)
+        elif touche == ord("g"):
+            gomme = not gomme
+        elif touche == ord("o"):
+            direction = DIRECTIONS[(DIRECTIONS.index(direction) + 1) % len(DIRECTIONS)]
+            historique = [[] for _ in COULEURS]
+            point_prec = [None] * len(COULEURS)
+        elif ord("1") <= touche < ord("1") + len(COULEURS):
+            etat["choisie"] = touche - ord("1")
+            afficher_couleur_dans_reglages(COULEURS[etat["choisie"]])
+            print("Réglage de la couleur :", COULEURS[etat["choisie"]]["nom"])
+        elif touche == ord("s"):
+            nom = time.strftime("dessin_%Y%m%d_%H%M%S")
+            cv.imwrite(nom + ".png", dessin)          # dessin + vidéo
+            cv.imwrite(nom + "_seul.png", calque)     # dessin seul
+            print("Dessin sauvegardé :", nom + ".png")
+
+    cap.release()
+    cv.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
