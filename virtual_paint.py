@@ -121,3 +121,71 @@ def lire_reglages(c):
     }
 
 
+# ---------------------------------------------------------------------------
+# Traitement d'image
+# ---------------------------------------------------------------------------
+def convertir_hsv(frame):
+    """Étapes 2 et 3 : flou gaussien puis passage en HSV."""
+    flou = cv.GaussianBlur(frame, (5, 5), 0)
+    return cv.cvtColor(flou, cv.COLOR_BGR2HSV)
+
+
+def calculer_masque(hsv, c):
+    """Étapes 4 et 5 : seuillage HSV de la couleur c puis morphologie."""
+    hmin, smin, vmin = c["min"]
+    hmax, smax, vmax = c["max"]
+    if hmin <= hmax:
+        masque = cv.inRange(hsv, np.array([hmin, smin, vmin]), np.array([hmax, smax, vmax]))
+    else:
+        # Teinte à cheval sur 0 (rouge) : [hmin, 179] OU [0, hmax]
+        m1 = cv.inRange(hsv, np.array([hmin, smin, vmin]), np.array([179, smax, vmax]))
+        m2 = cv.inRange(hsv, np.array([0, smin, vmin]), np.array([hmax, smax, vmax]))
+        masque = cv.bitwise_or(m1, m2)
+    # Ouverture (érosion puis dilatation) : supprime les petits points isolés.
+    # Noyau 3x3 seulement, sinon un stylo fin serait effacé.
+    masque = cv.morphologyEx(masque, cv.MORPH_OPEN, NOYAU_OUVERTURE)
+    # Fermeture (dilatation puis érosion) : recolle les morceaux du stylo
+    masque = cv.morphologyEx(masque, cv.MORPH_CLOSE, NOYAU_FERMETURE)
+    return masque
+
+
+def detecter_bout(masque, aire_min, direction):
+    """Étapes 6 et 7 : renvoie (bout, contour) du plus grand objet ou (None, None).
+
+    Le bout est le point extrême du contour dans la direction choisie,
+    par ex. pour "haut" : le point du contour dont le y est le plus petit.
+    """
+    contours, _ = cv.findContours(masque, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE)
+    if len(contours) == 0:
+        return None, None
+
+    plus_grand = max(contours, key=cv.contourArea)
+    if cv.contourArea(plus_grand) < aire_min:
+        return None, None
+
+    pts = plus_grand[:, 0, :]          # tableau (N, 2) des points (x, y)
+    if direction == "haut":
+        i = pts[:, 1].argmin()
+    elif direction == "bas":
+        i = pts[:, 1].argmax()
+    elif direction == "gauche":
+        i = pts[:, 0].argmin()
+    else:
+        i = pts[:, 0].argmax()
+    bout = (int(pts[i, 0]), int(pts[i, 1]))
+    return bout, plus_grand
+
+
+def fusionner(frame, calque):
+    """Étape 8 : superpose le calque de dessin sur la vidéo.
+
+    Les pixels non noirs du calque remplacent ceux de la vidéo.
+    """
+    gris = cv.cvtColor(calque, cv.COLOR_BGR2GRAY)
+    _, masque_dessin = cv.threshold(gris, 0, 255, cv.THRESH_BINARY)
+    masque_inv = cv.bitwise_not(masque_dessin)
+    fond = cv.bitwise_and(frame, frame, mask=masque_inv)     # vidéo sans les traits
+    traits = cv.bitwise_and(calque, calque, mask=masque_dessin)
+    return cv.add(fond, traits)
+
+
