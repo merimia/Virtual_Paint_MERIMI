@@ -82,3 +82,42 @@ def rien(x):
     pass
 
 
+# ---------------------------------------------------------------------------
+# Interface : trackbars
+# ---------------------------------------------------------------------------
+def creer_reglages():
+    """Crée la fenêtre de réglages avec les trackbars."""
+    cv.namedWindow(FENETRE_REGLAGES, cv.WINDOW_NORMAL)
+    cv.resizeWindow(FENETRE_REGLAGES, 400, 420)
+    # 6 trackbars HSV (TP2) : elles règlent la couleur choisie avec 1 à 5
+    cv.createTrackbar("H min", FENETRE_REGLAGES, 0, 179, rien)
+    cv.createTrackbar("H max", FENETRE_REGLAGES, 179, 179, rien)
+    cv.createTrackbar("S min", FENETRE_REGLAGES, 0, 255, rien)
+    cv.createTrackbar("S max", FENETRE_REGLAGES, 255, 255, rien)
+    cv.createTrackbar("V min", FENETRE_REGLAGES, 0, 255, rien)
+    cv.createTrackbar("V max", FENETRE_REGLAGES, 255, 255, rien)
+    cv.createTrackbar("Aire min", FENETRE_REGLAGES, 150, 2000, rien)
+    cv.createTrackbar("Rayon", FENETRE_REGLAGES, 5, 40, rien)
+    # Trackbar utilisée comme interrupteur (TD1 - 3.2)
+    cv.createTrackbar("Dessin ON/OFF", FENETRE_REGLAGES, 1, 1, rien)
+
+
+def afficher_couleur_dans_reglages(c):
+    """Place les 6 trackbars HSV sur les valeurs de la couleur c."""
+    for i, canal in enumerate("HSV"):
+        cv.setTrackbarPos(canal + " min", FENETRE_REGLAGES, int(c["min"][i]))
+        cv.setTrackbarPos(canal + " max", FENETRE_REGLAGES, int(c["max"][i]))
+
+
+def lire_reglages(c):
+    """Lit les trackbars ; les valeurs HSV sont recopiées dans la couleur c."""
+    t = lambda nom: cv.getTrackbarPos(nom, FENETRE_REGLAGES)
+    c["min"] = [t("H min"), t("S min"), t("V min")]
+    c["max"] = [t("H max"), t("S max"), t("V max")]
+    return {
+        "aire_min": t("Aire min"),
+        "rayon": max(1, t("Rayon")),
+        "actif": t("Dessin ON/OFF") == 1,
+    }
+
+
