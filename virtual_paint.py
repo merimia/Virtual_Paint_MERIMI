@@ -189,3 +189,23 @@ def fusionner(frame, calque):
     return cv.add(fond, traits)
 
 
+# ---------------------------------------------------------------------------
+# Réglage par clic (facultatif, TD1 - gestion des événements souris)
+# ---------------------------------------------------------------------------
+def clic_reglage(event, x, y, flags, etat):
+    """Clic gauche : règle la couleur choisie autour de la couleur cliquée."""
+    if event != cv.EVENT_LBUTTONDOWN or etat["frame"] is None:
+        return
+    hsv = convertir_hsv(etat["frame"])
+    h_img, w_img = hsv.shape[:2]
+    zone = hsv[max(0, y - 4):min(h_img, y + 5), max(0, x - 4):min(w_img, x + 5)]
+    h, s, v = [int(c) for c in np.median(zone.reshape(-1, 3), axis=0)]
+
+    c = COULEURS[etat["choisie"]]
+    c["min"] = [(h - MARGE_H) % 180, max(0, s - MARGE_S), max(0, v - MARGE_V)]
+    c["max"] = [(h + MARGE_H) % 180, 255, 255]     # le modulo gère le rouge (H proche de 0)
+    afficher_couleur_dans_reglages(c)
+    print(f"Couleur '{c['nom']}' réglée sur le clic : HSV = ({h}, {s}, {v}) "
+          f"-> MIN {c['min']} MAX {c['max']}")
+
+
