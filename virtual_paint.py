@@ -209,3 +209,30 @@ def clic_reglage(event, x, y, flags, etat):
           f"-> MIN {c['min']} MAX {c['max']}")
 
 
+# ---------------------------------------------------------------------------
+# Affichage
+# ---------------------------------------------------------------------------
+def ecrire(image, texte, y, taille=0.6):
+    """Texte blanc avec contour noir, lisible sur tous les fonds."""
+    cv.putText(image, texte, (10, y), cv.FONT_HERSHEY_SIMPLEX, taille, (0, 0, 0), 3)
+    cv.putText(image, texte, (10, y), cv.FONT_HERSHEY_SIMPLEX, taille, (255, 255, 255), 1)
+
+
+def afficher_infos(image, r, gomme, crayon_leve, direction, choisie, fps):
+    """Écrit l'état de l'application et la palette des couleurs détectables."""
+    outil = "GOMME" if gomme else "PINCEAU"
+    etat = "LEVE" if (crayon_leve or not r["actif"]) else "POSE"
+    ecrire(image, f"{outil} | crayon {etat} | bout : {direction} | {fps:.0f} fps", 22)
+
+    # Palette : un rond par couleur, la couleur réglée par les trackbars est entourée
+    for i, c in enumerate(COULEURS):
+        centre = (image.shape[1] - 25 - 30 * (len(COULEURS) - 1 - i), 18)
+        cv.circle(image, centre, 11, c["trait"], -1)
+        epaisseur = 3 if i == choisie else 1
+        cv.circle(image, centre, 12, (255, 255, 255), epaisseur)
+    ecrire(image, f"reglage HSV : {COULEURS[choisie]['nom']} (touches 1-5)", 45, 0.5)
+
+    ecrire(image, "q:quitter c:effacer espace:crayon g:gomme o:bout s:sauver",
+           image.shape[0] - 10, 0.45)
+
+
